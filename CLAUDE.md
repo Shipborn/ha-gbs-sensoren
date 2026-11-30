@@ -17,12 +17,14 @@ Home Assistant-app **GBS Sensoren** (map en slug `gbs_sensoren`, repository `Shi
 - `gbs_sensoren/app/static/index.html`: het paneel (vanilla JS, relatieve URL's vanwege ingress). Foto's worden in de browser verkleind naar JPEG via een canvas (dus ook HEIC). Bestandsinputs met `<label for>` en niet `display:none` (HA Android-app, zie Shipborn App).
 - `gbs_sensoren/bestanden/www/sensorlocaties/`: standaardfoto's voor de standaardlocaties. Nieuwe locaties krijgen een placeholder van Pillow.
 - `tools/nep_ha.py`: nep-HA en nep-Supervisor op 8123 voor lokaal testen (voert `/api/template` echt uit; nodig: jinja2). Stop testservers op PID: op macOS heet het proces `Python`, dus `pkill -f "python3 main.py"` mist het. De Shipborn App gebruikt lokaal ook 8099.
-- `.github/workflows/controle.yaml`: addon-linter, daarna `main.py --eenmalig` op een verse config (met lastige namen) en `frenck/action-home-assistant`.
+- `tools/controleer_dashboard.py <yaml>`: controleert verplichte velden van kaarten volgens `setConfig` in de HA-frontend. Nieuw kaarttype gebruikt? Zoek de eisen op en vul `VERPLICHT` aan.
+- `.github/workflows/controle.yaml`: addon-linter, `controleer_dashboard.py` (de HA-check kijkt niet naar dashboardkaarten), en `main.py --eenmalig` op een verse config (met lastige namen) en `frenck/action-home-assistant`.
 
 ## Gedrag
 - Entity-id's van de echte sensoren: uit de koppeling, anders `sensor.gbs_<id>_{temperature,humidity,pressure,battery}`.
 - Per sensor: `input_select.gbs_<id>_locatie`, `input_text.gbs_<id>_toelichting` en een template-sensor `sensor.gbs_<id>_plaatsing` (state = locatie, picture = een Jinja-dict naam → foto-URL).
 - Plaatsen in het dashboard: `input_select.gbs_actieve_sensor` + picture-kaarten met `script.gbs_locatie_toewijzen` (veld `locatie`).
+- Fotokaarten (`picture-entity`) hebben `state_image` (locatie → foto) + `image` nodig: de `picture` van een gewone sensor gebruikt de kaart niet. Een lege `input_text` kan ook `unknown` zijn.
 - Alleen standaardkaarten (geen HACS). Het YAML-dashboard ververst bij herladen van de browser.
 
 ## Testen lokaal

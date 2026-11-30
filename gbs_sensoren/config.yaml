@@ -1,5 +1,5 @@
 name: GBS Sensoren
-version: "1.2.0"
+version: "1.2.1"
 slug: gbs_sensoren
 description: "Dashboard, sensoren toewijzen en locaties met foto's voor 4 SONOFF IP65-sondes en 5 AirGuard TH-sensoren"
 url: "https://github.com/Shipborn/ha-gbs-sensoren"

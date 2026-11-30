@@ -161,7 +161,10 @@ template:
 
 
 # ---------------------------------------------------------------- dashboard
-def _sensor_sectie(i, koppeling):
+def _sensor_sectie(i, koppeling, locaties, versies):
+    # picture-entity gebruikt de entity_picture van een gewone sensor niet: zonder image of
+    # state_image geeft HA "No image source configured". De state is de locatienaam.
+    fotos = "".join(f"              {q(l)}: {q(foto_url(l, versies))}\n" for l in locaties)
     t = "".join(f"""          - type: tile
             entity: {entiteit(koppeling, i, m)}
             name: {ATTRIBUUT[m].capitalize()}
@@ -178,6 +181,10 @@ def _sensor_sectie(i, koppeling):
             name: "{i.upper()}"
             show_name: true
             show_state: true
+            image: {q(foto_url(NIET_GEPLAATST, versies))}
+            state_image:
+{fotos}            grid_options:
+              columns: full
             tap_action:
               action: navigate
               navigation_path: /gbs-sensoren/plaatsen
@@ -186,7 +193,7 @@ def _sensor_sectie(i, koppeling):
             visibility:
               - condition: state
                 entity: input_text.gbs_{i}_toelichting
-                state_not: ""
+                state_not: ["", "unknown", "unavailable"]
 """
 
 
@@ -227,9 +234,9 @@ views:
               {% endfor %}
 """]
     d.append("      - type: grid\n        column_span: 4\n        cards:\n          - type: heading\n            heading: Temperatuursondes (IP65)\n")
-    d += [_sensor_sectie(i, koppeling) for i in SONDES]
+    d += [_sensor_sectie(i, koppeling, locaties, versies) for i in SONDES]
     d.append("      - type: grid\n        column_span: 4\n        cards:\n          - type: heading\n            heading: AirGuard TH Pressure\n")
-    d += [_sensor_sectie(i, koppeling) for i in AIRGUARDS]
+    d += [_sensor_sectie(i, koppeling, locaties, versies) for i in AIRGUARDS]
 
     d.append(f"""
   - title: Sensoren plaatsen

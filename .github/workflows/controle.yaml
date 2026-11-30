@@ -29,7 +29,7 @@ jobs:
           echo "{}" > test-config/scripts.yaml
           echo "[]" > test-config/scenes.yaml
           mkdir -p test-config/themes
-          pip install pillow
+          pip install pillow pyyaml
           mkdir -p "$RUNNER_TEMP/data"
           echo '{"auto_restart": false}' > "$RUNNER_TEMP/data/options.json"
           # Een extra locatie met lastige tekens, om het quoten te testen
@@ -38,6 +38,8 @@ jobs:
           echo '{"a1": {"apparaat": "abc", "entiteiten": {"temperature": "sensor.keuken_temperature"}}}' > "$RUNNER_TEMP/data/sensoren.json"
           cd gbs_sensoren/app
           CONFIG_DIR="$GITHUB_WORKSPACE/test-config" DATA_DIR="$RUNNER_TEMP/data" python3 main.py --eenmalig
+          # De config check van HA kijkt niet naar dashboardkaarten
+          python3 "$GITHUB_WORKSPACE/tools/controleer_dashboard.py" "$GITHUB_WORKSPACE/test-config/dashboards/gbs_sensoren.yaml"
           cat "$GITHUB_WORKSPACE/test-config/configuration.yaml"
           echo "{}" > "$RUNNER_TEMP/fake_secrets.yaml"
 
