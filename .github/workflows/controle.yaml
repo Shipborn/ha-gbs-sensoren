@@ -34,6 +34,8 @@ jobs:
           echo '{"auto_restart": false}' > "$RUNNER_TEMP/data/options.json"
           # Een extra locatie met lastige tekens, om het quoten te testen
           echo '["Binnen voorzijde", "Kast \u0027A\u0027 & co", "Café (boven)"]' > "$RUNNER_TEMP/data/locaties.json"
+          # Een gekoppelde sensor die niet alle metingen heeft
+          echo '{"a1": {"apparaat": "abc", "entiteiten": {"temperature": "sensor.keuken_temperature"}}}' > "$RUNNER_TEMP/data/sensoren.json"
           cd gbs_sensoren/app
           CONFIG_DIR="$GITHUB_WORKSPACE/test-config" DATA_DIR="$RUNNER_TEMP/data" python3 main.py --eenmalig
           cat "$GITHUB_WORKSPACE/test-config/configuration.yaml"

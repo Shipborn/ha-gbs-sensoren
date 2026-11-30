@@ -26,6 +26,9 @@ STANDAARD_LOCATIES = [
     "Technische ruimte",
 ]
 
+ATTRIBUUT = {"temperature": "temperatuur", "humidity": "luchtvochtigheid",
+             "pressure": "luchtdruk", "battery": "batterij"}
+
 NAAM_RE = re.compile(r"^[\w .,()/&+'\-]{1,40}$")
 
 
@@ -38,6 +41,20 @@ def soort(i):
     return "Sonde (IP65, display)" if i in SONDES else "AirGuard TH Pressure"
 
 
+def metingen(i):
+    """Metingen van een sensorplek, in de volgorde van de tegels."""
+    return ["temperature", "humidity", "pressure", "battery"] if i in AIRGUARDS else ["temperature", "battery"]
+
+
+def entiteit(koppeling, i, meting):
+    """Entity-id van een meting: gekoppeld, anders de standaardnaam.
+
+    Is een apparaat gekoppeld maar mist het deze meting, dan None (geen tegel)."""
+    if i in koppeling:
+        return koppeling[i]["entiteiten"].get(meting)
+    return f"sensor.gbs_{i}_{meting}"
+
+
 def q(s):
     return json.dumps(s, ensure_ascii=False)
 
@@ -48,15 +65,15 @@ def foto_url(naam, versies):
 
 
 # ------------------------------------------------------------------ package
-def package(locaties, versies):
+def package(locaties, versies, koppeling):
     p = ["""# =====================================================================
 #  GBS sensoren – package (gemaakt door de app "GBS Sensoren")
 #  Niet hier wijzigen: de app schrijft dit bestand opnieuw.
-#  Locaties beheer je in het paneel "GBS Locaties".
+#  Locaties en sensoren beheer je in het paneel "GBS Beheer".
 #
 #  4x SONOFF IP65 Zigbee temperatuur met display (sonde)   -> T1..T4
 #  5x SONOFF AirGuard TH Pressure (temp / vocht / luchtdruk) -> A1..A5
-#  Verwachte entity-id's: sensor.gbs_<id>_{temperature,humidity,pressure,battery}
+#  Niet gekoppeld in het paneel = sensor.gbs_<id>_{temperature,humidity,pressure,battery}
 # =====================================================================
 
 lovelace:
@@ -125,14 +142,11 @@ template:
         attrs = [
             ("soort", q(soort(i))),
             ("toelichting", f"\"{{{{ states('input_text.gbs_{i}_toelichting') }}}}\""),
-            ("temperatuur", f"\"{{{{ states('sensor.gbs_{i}_temperature') }}}}\""),
         ]
-        if i in AIRGUARDS:
-            attrs += [
-                ("luchtvochtigheid", f"\"{{{{ states('sensor.gbs_{i}_humidity') }}}}\""),
-                ("luchtdruk", f"\"{{{{ states('sensor.gbs_{i}_pressure') }}}}\""),
-            ]
-        attrs.append(("batterij", f"\"{{{{ states('sensor.gbs_{i}_battery') }}}}\""))
+        for m in metingen(i):
+            e = entiteit(koppeling, i, m)
+            if e:
+                attrs.append((ATTRIBUUT[m], f"\"{{{{ states('{e}') }}}}\""))
         a = "".join(f"          {k}: {v}\n" for k, v in attrs)
         p.append(f"""      # {i.upper()}: state = gekozen locatie, picture = foto van die locatie
       - name: "GBS {i.upper()} plaatsing"
@@ -147,17 +161,13 @@ template:
 
 
 # ---------------------------------------------------------------- dashboard
-def _sensor_sectie(i):
-    tiles = [("temperature", "Temperatuur")]
-    if i in AIRGUARDS:
-        tiles += [("humidity", "Luchtvochtigheid"), ("pressure", "Luchtdruk")]
-    tiles.append(("battery", "Batterij"))
+def _sensor_sectie(i, koppeling):
     t = "".join(f"""          - type: tile
-            entity: sensor.gbs_{i}_{k}
-            name: {n}
+            entity: {entiteit(koppeling, i, m)}
+            name: {ATTRIBUUT[m].capitalize()}
             grid_options:
               columns: 6
-""" for k, n in tiles)
+""" for m in metingen(i) if entiteit(koppeling, i, m))
     return f"""      - type: grid
         cards:
           - type: heading
@@ -180,7 +190,10 @@ def _sensor_sectie(i):
 """
 
 
-def dashboard(locaties, versies):
+def dashboard(locaties, versies, koppeling):
+    # {'t1': {'temperature': 'sensor.x', ...}, ...} voor de Jinja-tabel
+    tabel = json.dumps({i: {m: entiteit(koppeling, i, m) for m in metingen(i) if entiteit(koppeling, i, m)}
+                        for i in ALLE})
     d = ["""# =====================================================================
 #  GBS sensoren – dashboard (gemaakt door de app "GBS Sensoren")
 #  Niet hier wijzigen: de app schrijft dit bestand opnieuw.
@@ -204,18 +217,19 @@ views:
             content: |
               | | Sensor | Locatie | Temp | Vocht | Druk | Batterij |
               |---|---|---|---|---|---|---|
-              {% for id in [""" + ", ".join(f"'{i}'" for i in ALLE) + """] -%}
-              {% set t = states('sensor.gbs_' ~ id ~ '_temperature') -%}
-              {% set h = states('sensor.gbs_' ~ id ~ '_humidity') -%}
-              {% set p = states('sensor.gbs_' ~ id ~ '_pressure') -%}
-              {% set b = states('sensor.gbs_' ~ id ~ '_battery') -%}
+              {% set sensoren = """ + tabel + """ -%}
+              {% for id, e in sensoren.items() -%}
+              {% set t = states(e['temperature']) if 'temperature' in e else none -%}
+              {% set h = states(e['humidity']) if 'humidity' in e else none -%}
+              {% set p = states(e['pressure']) if 'pressure' in e else none -%}
+              {% set b = states(e['battery']) if 'battery' in e else none -%}
               | {{ '🌡️' if id[0] == 't' else '🌬️' }} | **{{ id | upper }}** | {{ states('input_select.gbs_' ~ id ~ '_locatie') }} | {{ t ~ ' °C' if is_number(t) else '–' }} | {{ h ~ ' %' if is_number(h) else '–' }} | {{ p ~ ' hPa' if is_number(p) else '–' }} | {{ b ~ ' %' if is_number(b) else '–' }} |
               {% endfor %}
 """]
     d.append("      - type: grid\n        column_span: 4\n        cards:\n          - type: heading\n            heading: Temperatuursondes (IP65)\n")
-    d += [_sensor_sectie(i) for i in SONDES]
+    d += [_sensor_sectie(i, koppeling) for i in SONDES]
     d.append("      - type: grid\n        column_span: 4\n        cards:\n          - type: heading\n            heading: AirGuard TH Pressure\n")
-    d += [_sensor_sectie(i) for i in AIRGUARDS]
+    d += [_sensor_sectie(i, koppeling) for i in AIRGUARDS]
 
     d.append(f"""
   - title: Sensoren plaatsen
@@ -245,7 +259,7 @@ views:
               Nu geselecteerd: **{{{{ states('input_select.gbs_actieve_sensor') }}}}**
               → huidige locatie: **{{{{ states('input_select.gbs_' ~ (states('input_select.gbs_actieve_sensor') | lower) ~ '_locatie') }}}}**
 
-              *Locaties toevoegen, hernoemen of een foto geven: paneel **GBS Locaties** in de zijbalk.*
+              *Locaties toevoegen, hernoemen of een foto geven: paneel **GBS Beheer** in de zijbalk. Daar kun je ook sensoren koppelen en toewijzen.*
 """)
     for i in ALLE:
         d.append(f"""          - type: conditional
@@ -289,16 +303,18 @@ views:
                 content: {q(f"**{l}**")}
 """)
 
-    def grafiek(titel, ids, soort_):
-        r = [f"""          - type: history-graph
+    def grafiek(titel, ids, meting):
+        regels = [f"              - entity: {entiteit(koppeling, i, meting)}\n                name: {i.upper()}\n"
+                  for i in ids if entiteit(koppeling, i, meting)]
+        if not regels:  # een history-graph zonder entiteiten geeft een foutkaart
+            return ""
+        return f"""          - type: history-graph
             title: {titel}
             hours_to_show: 24
             grid_options:
               columns: full
             entities:
-"""]
-        r += [f"              - entity: sensor.gbs_{i}_{soort_}\n                name: {i.upper()}\n" for i in ids]
-        return "".join(r)
+""" + "".join(regels)
 
     d.append("""
   - title: Grafieken
@@ -310,6 +326,8 @@ views:
       - type: grid
         column_span: 3
         cards:
+          - type: heading
+            heading: Laatste 24 uur
 """)
     d.append(grafiek("Temperatuur – alle sensoren (24 u)", ALLE, "temperature"))
     d.append(grafiek("Luchtvochtigheid (24 u)", AIRGUARDS, "humidity"))

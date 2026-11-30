@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GBS Locaties</title>
+<title>GBS Beheer</title>
 <style>
   :root {
     --bg: #f4f5f7; --kaart: #fff; --tekst: #1c1f23; --zacht: #5f6670; --rand: #dde1e6;
@@ -55,14 +55,63 @@
   #melding.fout { background: var(--rood); }
   .bezig { opacity: .5; pointer-events: none; }
   .waarschuwing { background: #fff4ce; color: #5c4400; border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; font-size: 14px; }
+  [hidden] { display: none !important; }
+  nav { display: flex; gap: 4px; max-width: 1100px; margin: 0 auto; padding: 4px 20px 0; border-bottom: 1px solid var(--rand); }
+  nav button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; padding: 10px 14px;
+               font-size: 15px; color: var(--zacht); }
+  nav button[aria-selected=true] { color: var(--tekst); border-color: var(--accent2); font-weight: 600; }
+  .uitleg { color: var(--zacht); font-size: 14px; margin: 4px 0 14px; }
+  h2 { font-size: 17px; margin: 22px 0 10px; }
+  .kop { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .code { font-size: 20px; font-weight: 700; }
+  .status { font-size: 12px; color: var(--zacht); }
+  .status.ok { color: #2e7d32; }
+  .status.mis { color: var(--rood); }
+  @media (prefers-color-scheme: dark) { .status.ok { color: #81c784; } .status.mis { color: #ff8a80; } }
+  .waarden { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .waarde { background: var(--bg); border-radius: 8px; padding: 6px 8px; font-weight: 600; }
+  .waarde small { display: block; font-weight: 400; color: var(--zacht); font-size: 11px; }
+  .veld { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--zacht); }
+  .veld select, .veld input[type=text] { width: 100%; min-width: 0; flex: none; font: inherit; font-size: 16px; padding: 9px;
+        border-radius: 8px; border: 1px solid var(--rand); background: var(--bg); color: var(--tekst); }
+  .kiesfoto { display: block; width: 100%; padding: 0; border: 0; border-radius: 0; aspect-ratio: 16 / 9; position: relative;
+              background: #333; overflow: hidden; }
+  .kiesfoto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .kiesfoto span { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 12px; background: rgba(0,0,0,.65);
+                   color: #fff; display: flex; justify-content: space-between; gap: 8px; text-align: left; white-space: normal; }
+  details summary { cursor: pointer; font-size: 13px; color: var(--zacht); }
+  details .veld { margin-top: 8px; }
+  dialog { border: 0; border-radius: 14px; padding: 0; width: min(760px, 94vw); max-height: 88vh; background: var(--kaart);
+           color: var(--tekst); }
+  dialog::backdrop { background: rgba(0,0,0,.5); }
+  .dlgkop { position: sticky; top: 0; z-index: 1; background: var(--kaart); display: flex; justify-content: space-between;
+            align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--rand); font-weight: 600; }
+  .keuzes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; padding: 14px 16px; }
+  .keuze { display: block; padding: 0; overflow: hidden; white-space: normal; text-align: left; }
+  .keuze img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+  .keuze span { display: block; padding: 8px 10px; }
+  .keuze[aria-pressed=true] { outline: 3px solid var(--accent2); font-weight: 600; }
 </style>
 </head>
 <body>
 <header>
-  <h1>GBS Locaties</h1>
-  <p>Voeg locaties toe, hernoem ze of geef ze een foto. Het dashboard <b>GBS Sensoren</b> wordt meteen bijgewerkt (ververs daar de pagina).</p>
+  <h1>GBS Beheer</h1>
 </header>
-<main>
+<nav role="tablist">
+  <button role="tab" data-tab="sensoren">Sensoren</button>
+  <button role="tab" data-tab="locaties">Locaties</button>
+</nav>
+<main id="tab-sensoren" hidden>
+  <p class="uitleg">Kies per sensor het Zigbee-apparaat en tik op de foto om de locatie te kiezen. Wijzigingen worden meteen opgeslagen. Ververs het dashboard <b>GBS Sensoren</b> als je een ander apparaat hebt gekoppeld.</p>
+  <div id="sensorWaarschuwing" class="waarschuwing" hidden></div>
+  <div id="sensoren"></div>
+</main>
+<dialog id="kiesDlg" aria-labelledby="kiesTitel">
+  <div class="dlgkop"><span id="kiesTitel"></span><button type="button" id="kiesDicht" aria-label="Sluiten">✕</button></div>
+  <div class="keuzes" id="keuzes"></div>
+</dialog>
+<main id="tab-locaties" hidden>
+  <p class="uitleg">Voeg locaties toe, hernoem ze of geef ze een foto. Ververs daarna het dashboard <b>GBS Sensoren</b>.</p>
   <div id="haWaarschuwing" class="waarschuwing" hidden>Home Assistant is niet bereikbaar: wijzigingen worden opgeslagen, maar de plaatsing van sensoren is niet zichtbaar.</div>
   <form class="nieuw" id="nieuwForm">
     <input type="text" id="nieuwNaam" maxlength="40" placeholder="Nieuwe locatie, bijv. Koelcel 2" autocomplete="off">
@@ -229,7 +278,172 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape" && BEWERK) { BEWERK = null; toon({locaties: LOCATIES, ha: $("#haWaarschuwing").hidden}); }
 });
 
-fetch("api/locaties").then(r => r.json()).then(toon).catch(() => melding("Laden mislukt", true));
+// ------------------------------------------------------------------ Sensoren
+let S = null;       // laatste antwoord van api/sensoren
+let KIES = null;    // id van de sensor waarvoor de locatie gekozen wordt
+let BEZIG = 0;      // lopende wijzigingen: dan niet tussendoor verversen
+const METING = {temperature: "Temperatuur", humidity: "Vochtigheid", pressure: "Luchtdruk", battery: "Batterij"};
+
+function geschikt(a, s) {
+  return s.metingen.every(m => m === "battery" || a.metingen[m]);
+}
+
+function apparaatKeuze(s) {
+  const optie = a => {
+    const bezet = a.sensor && a.sensor !== s.id;
+    const extra = [a.model, a.gebied, bezet ? `in gebruik bij ${a.sensor.toUpperCase()}` : ""].filter(Boolean).join(" · ");
+    return `<option value="${esc(a.id)}" ${a.id === s.apparaat ? "selected" : ""} ${bezet ? "disabled" : ""}>${esc(a.naam)}${extra ? ` (${esc(extra)})` : ""}</option>`;
+  };
+  const goed = S.apparaten.filter(a => geschikt(a, s)), rest = S.apparaten.filter(a => !geschikt(a, s));
+  const weg = s.apparaat && !S.apparaten.some(a => a.id === s.apparaat)
+    ? `<option value="${esc(s.apparaat)}" selected disabled>Gekoppeld apparaat niet gevonden</option>` : "";
+  return `<option value="">Niet gekoppeld (standaardnaam gbs_${s.id})</option>${weg}
+    ${goed.length ? `<optgroup label="Geschikt">${goed.map(optie).join("")}</optgroup>` : ""}
+    ${rest.length ? `<optgroup label="Meet niet alles">${rest.map(optie).join("")}</optgroup>` : ""}`;
+}
+
+function sensorKaart(s) {
+  const naam = s.locatie || "Niet beschikbaar";
+  const l = S.locaties.find(x => x.naam === s.locatie) || S.locaties[0];
+  const a = S.apparaten.find(x => x.id === s.apparaat);
+  const status = a ? ["ok", "● gekoppeld"] : s.apparaat ? ["mis", "● apparaat niet gevonden"]
+    : Object.values(s.waarden).some(Boolean) ? ["ok", "● via standaardnaam"] : ["", "○ niet gekoppeld"];
+  const waarden = s.metingen.map(m => {
+    const w = s.waarden[m];
+    const t = w && !["unavailable", "unknown"].includes(w.waarde) ? `${w.waarde} ${w.eenheid}` : "–";
+    return `<div class="waarde"><small>${METING[m]}</small>${esc(t)}</div>`;
+  }).join("");
+  // Alleen metingen met meer dan één entiteit hoeven een keuze
+  const dubbel = a ? s.metingen.filter(m => (a.metingen[m] || []).length > 1) : [];
+  const details = dubbel.length ? `
+    <details data-details="${s.id}"><summary>Entiteit kiezen</summary>${dubbel.map(m => `
+      <label class="veld">${METING[m]}<select data-entiteit="${m}" data-sensor="${s.id}">
+        ${a.metingen[m].map(e => `<option ${e === s.entiteiten[m] ? "selected" : ""}>${esc(e)}</option>`).join("")}
+      </select></label>`).join("")}</details>` : "";
+  return `
+    <div class="loc">
+      <button type="button" class="kiesfoto" data-kies="${s.id}" aria-label="Locatie kiezen voor ${s.id.toUpperCase()}" ${s.locatie ? "" : "disabled"}>
+        <img src="foto/${l.slug}.jpg?v=${l.v}" alt=""><span><b>📍 ${esc(naam)}</b>Wijzigen</span>
+      </button>
+      <div class="info">
+        <div class="kop"><span class="code">${s.id.toUpperCase()}</span><span class="status ${status[0]}">${status[1]}</span></div>
+        <div class="waarden">${waarden}</div>
+        <label class="veld">Apparaat<select id="app-${s.id}" data-apparaat="${s.id}" ${S.ha && !S.fout_apparaten ? "" : "disabled"}>${apparaatKeuze(s)}</select></label>
+        ${details}
+        <label class="veld">Toelichting<input type="text" id="toel-${s.id}" data-toelichting="${s.id}" maxlength="255" value="${esc(s.toelichting)}"
+          placeholder="bijv. bovenste plank, links" autocomplete="off" ${S.ha ? "" : "disabled"}></label>
+      </div>
+    </div>`;
+}
+
+function toonSensoren(data) {
+  S = data;
+  // Een toelichting waarin net getypt wordt en opengeklapte details blijven staan
+  const actief = document.activeElement;
+  const concept = actief && actief.dataset.toelichting ? [actief.id, actief.value, actief.selectionStart] : null;
+  const open = [...document.querySelectorAll("details[open]")].map(d => d.dataset.details);
+  const w = $("#sensorWaarschuwing");
+  w.textContent = !S.ha ? "Home Assistant is niet bereikbaar. Toewijzen kan zodra HA weer draait."
+    : S.fout_apparaten || (S.sensoren.some(s => !s.locatie)
+      ? "Een of meer locatiekeuzes zijn nog niet beschikbaar in Home Assistant. Start HA nog op? Wacht even, of herstart HA een keer." : "");
+  w.hidden = !w.textContent;
+  const groep = (titel, letter) => `<h2>${titel}</h2><div class="raster">${
+    S.sensoren.filter(s => s.id[0] === letter).map(sensorKaart).join("")}</div>`;
+  $("#sensoren").innerHTML = groep("Temperatuursondes (IP65)", "t") + groep("AirGuard TH Pressure", "a");
+  open.forEach(id => { const d = document.querySelector(`[data-details="${id}"]`); if (d) d.open = true; });
+  if (concept) {
+    const veld = document.getElementById(concept[0]);
+    veld.value = concept[1];
+    veld.focus();
+    veld.setSelectionRange(concept[2], concept[2]);
+  }
+}
+
+async function laadSensoren() {
+  const r = await fetch("api/sensoren");
+  if (!r.ok) throw new Error("Laden mislukt");
+  const data = await r.json();
+  if (!BEZIG) toonSensoren(data);
+}
+
+async function wijzigSensor(id, velden, tekst) {
+  BEZIG++;
+  try {
+    const r = await fetch(`api/sensoren/${id}`, {
+      method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify(velden),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.fout || `Fout ${r.status}`);
+    // Na een toelichting niet hertekenen: dat zou de klik waarmee je het veld verliet opslokken
+    if ("toelichting" in velden) S.sensoren.find(s => s.id === id).toelichting = velden.toelichting;
+    else toonSensoren(data);
+    melding(data.waarschuwing || tekst, !!data.waarschuwing);
+  } catch (err) {
+    melding(err.message, true);
+    if (!("toelichting" in velden)) toonSensoren(S);  // keuze terug; getypte tekst blijft staan
+  } finally { BEZIG--; }
+}
+
+$("#sensoren").addEventListener("change", e => {
+  const d = e.target.dataset;
+  if (d.apparaat) {
+    wijzigSensor(d.apparaat, {apparaat: e.target.value || null},
+      e.target.value ? `${d.apparaat.toUpperCase()} gekoppeld` : `${d.apparaat.toUpperCase()} losgemaakt`);
+  } else if (d.entiteit) {
+    const s = S.sensoren.find(x => x.id === d.sensor);
+    const entiteiten = Object.fromEntries(Object.entries(s.entiteiten).filter(([, v]) => v));
+    wijzigSensor(s.id, {apparaat: s.apparaat, entiteiten: {...entiteiten, [d.entiteit]: e.target.value}}, "Entiteit aangepast");
+  } else if (d.toelichting) {
+    wijzigSensor(d.toelichting, {toelichting: e.target.value}, "Toelichting opgeslagen");
+  }
+});
+
+$("#sensoren").addEventListener("click", e => {
+  const b = e.target.closest("[data-kies]");
+  if (!b) return;
+  KIES = b.dataset.kies;
+  const s = S.sensoren.find(x => x.id === KIES);
+  $("#kiesTitel").textContent = `Waar zit ${KIES.toUpperCase()}?`;
+  $("#keuzes").innerHTML = S.locaties.map((l, n) => {
+    const hier = S.sensoren.filter(x => x.locatie === l.naam && x.id !== KIES).map(x => x.id.toUpperCase());
+    return `<button type="button" class="keuze" data-n="${n}" aria-pressed="${l.naam === s.locatie}">
+      <img src="foto/${l.slug}.jpg?v=${l.v}" alt="" loading="lazy">
+      <span>${esc(l.naam)}${hier.length ? `<br><small>ook: ${hier.join(", ")}</small>` : ""}</span></button>`;
+  }).join("");
+  $("#kiesDlg").showModal();
+});
+
+$("#keuzes").addEventListener("click", e => {
+  const b = e.target.closest("[data-n]");
+  if (!b) return;
+  const naam = b.querySelector("span").firstChild.textContent;
+  $("#kiesDlg").close();
+  wijzigSensor(KIES, {locatie: naam}, `${KIES.toUpperCase()} staat nu op: ${naam}`);
+});
+$("#kiesDicht").addEventListener("click", () => $("#kiesDlg").close());
+$("#kiesDlg").addEventListener("click", e => { if (e.target.id === "kiesDlg") e.target.close(); });
+
+// ------------------------------------------------------------------ Tabbladen
+let TAB = null;
+function kiesTab(tab) {
+  TAB = tab;
+  for (const b of document.querySelectorAll("nav [data-tab]")) {
+    b.setAttribute("aria-selected", b.dataset.tab === tab);
+    $(`#tab-${b.dataset.tab}`).hidden = b.dataset.tab !== tab;
+  }
+  const laden = tab === "sensoren" ? laadSensoren() : fetch("api/locaties").then(r => r.json()).then(toon);
+  laden.catch(() => melding("Laden mislukt", true));
+}
+document.querySelector("nav").addEventListener("click", e => {
+  if (e.target.dataset.tab) kiesTab(e.target.dataset.tab);
+});
+// Live waarden; niet terwijl iemand een keuzelijst open heeft
+setInterval(() => {
+  if (TAB === "sensoren" && !document.hidden && !BEZIG && !$("#kiesDlg").open && document.activeElement.tagName !== "SELECT"
+      && document.activeElement.tagName !== "INPUT")
+    laadSensoren().catch(() => {});
+}, 15000);
+kiesTab("sensoren");
 </script>
 </body>
 </html>

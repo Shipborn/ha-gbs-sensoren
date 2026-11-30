@@ -1,7 +1,7 @@
 name: GBS Sensoren
-version: "1.1.0"
+version: "1.2.0"
 slug: gbs_sensoren
-description: "Dashboard en locatiebeheer met foto's voor 4 SONOFF IP65-sondes en 5 AirGuard TH-sensoren"
+description: "Dashboard, sensoren toewijzen en locaties met foto's voor 4 SONOFF IP65-sondes en 5 AirGuard TH-sensoren"
 url: "https://github.com/Shipborn/ha-gbs-sensoren"
 arch:
   - aarch64
@@ -10,7 +10,7 @@ arch:
 init: false
 ingress: true
 panel_icon: mdi:map-marker-multiple
-panel_title: GBS Locaties
+panel_title: GBS Beheer
 homeassistant_api: true
 hassio_api: true
 hassio_role: homeassistant

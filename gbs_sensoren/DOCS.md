@@ -7,7 +7,7 @@ Deze app zet een kant-en-klaar dashboard **GBS Sensoren** in Home Assistant voor
 | **T1–T4** | SONOFF IP65 Zigbee temperatuursensor met display (sonde) | temperatuur, batterij |
 | **A1–A5** | SONOFF AirGuard TH Pressure | temperatuur, luchtvochtigheid, luchtdruk, batterij |
 
-Daarnaast krijg je in de zijbalk het paneel **GBS Locaties**, waar je de locaties zelf beheert.
+Daarnaast krijg je in de zijbalk het paneel **GBS Beheer**, waar je sensoren toewijst en locaties beheert.
 
 De app schrijft deze bestanden in je HA-configmap:
 
@@ -24,9 +24,22 @@ geldig is.
 
 1. In Home Assistant: **Instellingen → Apps → store → ⋮ → Repositories**, voeg `https://github.com/Shipborn/ha-gbs-sensoren` toe.
 2. Installeer **GBS Sensoren** en klik op **Starten**. Zet **Starten bij opstarten** en **Weergeven in zijbalk** aan.
-3. Kijk in het **Logboek** van de app. HA herstart één keer, daarna staan **GBS Sensoren** (dashboard) en **GBS Locaties** (beheer) in de zijbalk.
+3. Kijk in het **Logboek** van de app. HA herstart één keer, daarna staan **GBS Sensoren** (dashboard) en **GBS Beheer** (beheer) in de zijbalk.
 
-## Locaties beheren (paneel GBS Locaties)
+## Sensoren toewijzen (GBS Beheer › Sensoren)
+
+Koppel de sensoren eerst aan Home Assistant via ZHA of Zigbee2MQTT. Daarna per plek (T1–T4, A1–A5):
+
+- **Apparaat:** kies het Zigbee-apparaat. Geschikte apparaten staan bovenaan. Een apparaat kan maar op één plek
+  tegelijk; kies *Niet gekoppeld* om het los te maken.
+- **Entiteit kiezen** verschijnt alleen als een apparaat meer dan één sensor voor dezelfde meting heeft.
+- **Locatie:** tik op de foto en kies een andere locatie.
+- **Toelichting:** bijvoorbeeld "bovenste plank, links".
+
+Alles wordt meteen opgeslagen. Ververs het dashboard **GBS Sensoren** nadat je een ander apparaat hebt gekoppeld.
+De geschiedenis hoort bij de entiteit: na een wissel tonen de grafieken de geschiedenis van het nieuwe apparaat.
+
+## Locaties beheren (GBS Beheer › Locaties)
 
 - **Toevoegen:** typ een naam en klik op *Toevoegen*. Een nieuwe locatie krijgt eerst een grijze voorbeeldfoto.
 - **Foto:** 📷 maakt direct een foto, *🖼 Foto* kiest er een uit je galerij of bestanden. De foto wordt verkleind opgeslagen.
@@ -45,28 +58,22 @@ Na elke wijziging herlaadt HA de keuzelijsten zelf, een herstart is niet nodig. 
 | `auto_restart` | Home Assistant herstarten na een wijziging, alleen als de configuratie geldig is. Uit = zelf herstarten. |
 | `fotos_overschrijven` | Aan = bij de start de standaardfoto's terugzetten voor de standaardlocaties. Je eigen foto's van die locaties gaan dan verloren. Laat dit normaal uit. |
 
-## Sensoren koppelen
+## Zonder koppeling in het paneel
 
-Koppel de sensoren via ZHA of Zigbee2MQTT en **hernoem elk apparaat** precies zo:
-`GBS T1` … `GBS T4` en `GBS A1` … `GBS A5`.
-
-- **ZHA:** Apparaat → ✏️ → naam wijzigen → kies *"Entiteit-ID's ook hernoemen"*.
-- **Zigbee2MQTT:** friendly name `gbs_t1` enz., met *"Update Home Assistant entity ID"* aangevinkt.
-
-Het dashboard gaat uit van deze entity-id's:
-`sensor.gbs_t1_temperature`, `sensor.gbs_t1_battery`, `sensor.gbs_a1_temperature`,
-`sensor.gbs_a1_humidity`, `sensor.gbs_a1_pressure` en `sensor.gbs_a1_battery`.
-Wijken ze af? Hernoem dan de entiteit in *Instellingen → Entiteiten*.
+Een plek zonder gekoppeld apparaat gebruikt de standaardnamen `sensor.gbs_t1_temperature`, `sensor.gbs_t1_battery`,
+`sensor.gbs_a1_humidity`, `sensor.gbs_a1_pressure` enz. Heb je je apparaten al hernoemd naar `GBS T1` … `GBS A5`
+en kloppen deze entity-id's, dan hoef je niets te koppelen. Hernoem je later een entiteit van een gekoppeld
+apparaat, koppel het apparaat dan opnieuw.
 
 ## Gebruik
 
 - **Sensoren plaatsen:** kies de sensor, tik op de foto van de locatie en vul eventueel een toelichting in.
-  Locaties en foto's beheer je in het paneel **GBS Locaties**.
+  Locaties en foto's beheer je in het paneel **GBS Beheer**.
 - **Overzicht:** een tabel met alle sensoren, en per sensor de foto van zijn locatie met de live waarden.
 - **Grafieken:** de laatste 24 uur.
 
 ## Let op
 
 `packages/gbs_sensoren.yaml` en `dashboards/gbs_sensoren.yaml` worden door de app geschreven. Wijzig ze
-dus niet in HA zelf, maar gebruik het paneel. De locatielijst staat in de app zelf en gaat mee in een HA-backup. De gekozen locaties en toelichtingen blijven wel bewaard.
+dus niet in HA zelf, maar gebruik het paneel. De locatielijst en de koppelingen staan in de app zelf en gaan mee als de app in je HA-backup zit. De gekozen locaties en toelichtingen blijven wel bewaard.
 De app verwijderen haalt de bestanden **niet** weg. Wil je dat, verwijder ze dan zelf en herstart HA.

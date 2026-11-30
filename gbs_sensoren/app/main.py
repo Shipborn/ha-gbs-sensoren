@@ -2,8 +2,8 @@
 
 Bij het starten: package, dashboard en foto's in de HA-configmap zetten, packages aanzetten
 in configuration.yaml en zo nodig HA (na een config check) herstarten.
-Daarna: paneel "GBS Locaties" (ingress, poort 8099) om locaties en foto's te beheren. Na elke
-wijziging worden het package en het dashboard opnieuw geschreven en herlaadt HA de helpers.
+Daarna: paneel "GBS Beheer" (ingress, poort 8099) om sensoren te koppelen en toe te wijzen en
+om locaties en foto's te beheren. Na een wijziging in locaties of koppelingen worden het package en het dashboard opnieuw geschreven en herlaadt HA de helpers.
 
 Omgevingsvariabelen (voor lokaal testen of CI):
   CONFIG_DIR (standaard /homeassistant), DATA_DIR (/data), OPTIONS_FILE (/data/options.json),
@@ -37,6 +37,7 @@ FOTO_MAP = os.path.join(CONFIG, "www", "sensorlocaties")
 PACKAGE = os.path.join(CONFIG, "packages", "gbs_sensoren.yaml")
 DASHBOARD = os.path.join(CONFIG, "dashboards", "gbs_sensoren.yaml")
 LOCATIES_BESTAND = os.path.join(DATA, "locaties.json")
+KOPPELING_BESTAND = os.path.join(DATA, "sensoren.json")
 FOTO_MAX_PX = 1600
 
 SLOT = threading.Lock()
@@ -73,6 +74,34 @@ def bewaar_locaties(lijst):
     tmp = LOCATIES_BESTAND + ".tmp"
     json.dump(lijst, open(tmp, "w"), ensure_ascii=False, indent=1)
     os.replace(tmp, LOCATIES_BESTAND)
+
+
+# ------------------------------------------------------------------ koppeling sensor -> apparaat
+ENTITEIT_RE = re.compile(r"^sensor\.[a-z0-9_]+$")
+
+
+def lees_koppeling():
+    """{'t1': {'apparaat': <device_id>, 'entiteiten': {'temperature': 'sensor.x', ...}}, ...}"""
+    try:
+        with open(KOPPELING_BESTAND, encoding="utf-8") as f:
+            ruw = json.load(f)
+        return {i: {"apparaat": k["apparaat"],
+                    "entiteiten": {m: e for m, e in k["entiteiten"].items()
+                                   if m in g.metingen(i) and ENTITEIT_RE.match(e)}}
+                for i, k in ruw.items() if i in g.ALLE}
+    except FileNotFoundError:
+        return {}
+    except Exception as e:
+        log("sensoren.json onleesbaar, standaardnamen gebruikt:", e)
+        return {}
+
+
+def bewaar_koppeling(koppeling):
+    os.makedirs(DATA, exist_ok=True)
+    tmp = KOPPELING_BESTAND + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(koppeling, f, indent=1)
+    os.replace(tmp, KOPPELING_BESTAND)
 
 
 def foto_pad(s):
@@ -198,8 +227,9 @@ def schrijf(pad, tekst):
 
 def schrijf_alles(lijst):
     v = versies(lijst)
-    p = schrijf(PACKAGE, g.package(lijst, v))
-    schrijf(DASHBOARD, g.dashboard(lijst, v))
+    k = lees_koppeling()
+    p = schrijf(PACKAGE, g.package(lijst, v, k))
+    schrijf(DASHBOARD, g.dashboard(lijst, v, k))
     return p
 
 
@@ -219,19 +249,64 @@ def actie(domein, service, data=None):
     return verzoek(f"{HA_API}/services/{domein}/{service}", data or {})
 
 
-def huidige_plaatsing():
-    """{ 't1': 'Binnen voorzijde', ... } of {} als HA niet bereikbaar is."""
+def alle_states():
+    """{entity_id: state-object} of {} als HA niet bereikbaar is."""
     try:
-        states = verzoek(f"{HA_API}/states")
+        return {x["entity_id"]: x for x in verzoek(f"{HA_API}/states")}
     except Exception as e:
         log("HA niet bereikbaar:", e)
         return {}
+
+
+def plaatsing_uit(states):
+    """{ 't1': 'Binnen voorzijde', ... }. Zonder unavailable/unknown: dat is geen locatie, en
+    terugzetten zou de sensor dan ten onrechte op 'Niet geplaatst' zetten."""
     uit = {}
-    for s in states:
-        m = re.match(r"^input_select\.gbs_([ta]\d)_locatie$", s.get("entity_id", ""))
-        if m:
-            uit[m.group(1)] = s.get("state")
+    for i in g.ALLE:
+        waarde = states.get(f"input_select.gbs_{i}_locatie", {}).get("state")
+        if waarde not in (None, "unavailable", "unknown"):
+            uit[i] = waarde
     return uit
+
+
+def huidige_plaatsing():
+    return plaatsing_uit(alle_states())
+
+
+# De REST-API kent geen apparatenlijst; een template kan apparaten wel opvragen.
+APPARATEN_TEMPLATE = """
+{%- set ns = namespace(r=[]) -%}
+{%- for s in states.sensor
+    if s.attributes.get('device_class') in ['temperature', 'humidity', 'pressure', 'atmospheric_pressure', 'battery'] -%}
+  {%- set d = device_id(s.entity_id) -%}
+  {%- if d -%}
+    {%- set ns.r = ns.r + [{
+      'entiteit': s.entity_id, 'klasse': s.attributes.device_class, 'apparaat': d,
+      'naam': device_attr(d, 'name_by_user') or device_attr(d, 'name') or d,
+      'merk': device_attr(d, 'manufacturer') or '', 'model': device_attr(d, 'model') or '',
+      'gebied': area_name(d) or ''}] -%}
+  {%- endif -%}
+{%- endfor -%}
+{{ ns.r | to_json }}"""
+# Interne chiptemperatuur e.d. alleen kiezen als er niets anders is
+INTERN_RE = re.compile(r"device_temperature|chip|cpu|processor|soc_|internal")
+
+
+def apparaten():
+    """Apparaten met minstens een temperatuursensor:
+    {device_id: {naam, merk, model, gebied, metingen: {meting: [entity_id, ...]}}}"""
+    rijen = verzoek(f"{HA_API}/template", {"template": APPARATEN_TEMPLATE})
+    uit = {}
+    for x in rijen:
+        if not ENTITEIT_RE.match(x["entiteit"]):
+            continue
+        a = uit.setdefault(x["apparaat"], {k: x[k] for k in ("naam", "merk", "model", "gebied")} | {"metingen": {}})
+        meting = "pressure" if x["klasse"] == "atmospheric_pressure" else x["klasse"]
+        a["metingen"].setdefault(meting, []).append(x["entiteit"])
+    for a in uit.values():
+        for lijst in a["metingen"].values():
+            lijst.sort(key=lambda e: (bool(INTERN_RE.search(e)), len(e), e))
+    return {d: a for d, a in uit.items() if "temperature" in a["metingen"]}
 
 
 def herlaad_ha(voor, hernoemd=None):
@@ -312,6 +387,102 @@ def overzicht():
     }
 
 
+def sensoren_overzicht():
+    states = alle_states()
+    plaats = plaatsing_uit(states)
+    koppeling = lees_koppeling()
+    lijst = lees_locaties()
+    v = versies(lijst)
+    app, app_fout = {}, None
+    if states:
+        try:
+            app = apparaten()
+        except Exception as e:
+            log("apparaten ophalen mislukt:", e)
+            app_fout = "De lijst met apparaten kon niet uit Home Assistant worden opgehaald."
+    gebruikt = {k["apparaat"]: i for i, k in koppeling.items()}
+
+    def waarde(e):
+        st = states.get(e)
+        if not st:
+            return None
+        return {"waarde": st.get("state"), "eenheid": (st.get("attributes") or {}).get("unit_of_measurement", "")}
+
+    sensoren = []
+    for i in g.ALLE:
+        k = koppeling.get(i)
+        ents = {m: g.entiteit(koppeling, i, m) for m in g.metingen(i)}
+        tekst = states.get(f"input_text.gbs_{i}_toelichting", {}).get("state", "")
+        sensoren.append({
+            "id": i,
+            "soort": g.soort(i),
+            "metingen": g.metingen(i),
+            "apparaat": k["apparaat"] if k else None,
+            "entiteiten": ents,
+            "waarden": {m: waarde(e) for m, e in ents.items() if e},
+            "locatie": plaats.get(i),
+            "toelichting": "" if tekst in ("unknown", "unavailable") else tekst,
+        })
+    return {
+        "ha": bool(states),
+        "fout_apparaten": app_fout,
+        "sensoren": sensoren,
+        "apparaten": sorted(({"id": d, "sensor": gebruikt.get(d), **a} for d, a in app.items()),
+                            key=lambda a: a["naam"].lower()),
+        "locaties": [{"naam": l, "slug": g.slug(l), "v": v[g.slug(l)]} for l in lijst],
+    }
+
+
+def koppel(i, apparaat, keuze):
+    """Koppel apparaat aan plek i (None = losmaken). keuze = {meting: entity_id} (optioneel)."""
+    koppeling = lees_koppeling()
+    if apparaat is None:
+        koppeling.pop(i, None)
+    else:
+        try:
+            a = apparaten().get(apparaat)
+        except Exception as e:
+            raise ValueError(f"Home Assistant is niet bereikbaar: {e}")
+        if not a:
+            raise ValueError("Dit apparaat bestaat niet (meer) in Home Assistant")
+        for ander, k in koppeling.items():
+            if ander != i and k["apparaat"] == apparaat:
+                raise ValueError(f"'{a['naam']}' is al gekoppeld aan {ander.upper()}. Maak het daar eerst los.")
+        ents = {}
+        for m in g.metingen(i):
+            opties_m = a["metingen"].get(m, [])
+            gekozen = keuze.get(m)
+            if gekozen is not None and gekozen not in opties_m:
+                raise ValueError(f"{gekozen} hoort niet bij dit apparaat")
+            if opties_m:
+                ents[m] = gekozen or opties_m[0]
+        koppeling[i] = {"apparaat": apparaat, "entiteiten": ents}
+    bewaar_koppeling(koppeling)
+    schrijf_alles(lees_locaties())
+    try:  # alleen de templates gebruiken de koppeling; de keuzelijsten blijven ongemoeid
+        actie("template", "reload")
+    except Exception as e:
+        log("template herladen mislukt:", e)
+        return f"Opgeslagen, maar herladen in HA mislukte: {e}"
+    return None
+
+
+def zet_helper(entiteit, domein, service, data, verwacht):
+    """Roep een helper-actie aan en controleer het resultaat: HA geeft ook 200 als de
+    entiteit niet bestaat."""
+    try:
+        bestaat = entiteit in {x["entity_id"] for x in verzoek(f"{HA_API}/states")}
+        if bestaat:
+            actie(domein, service, {"entity_id": entiteit, **data})
+            nu = verzoek(f"{HA_API}/states/{entiteit}").get("state")
+    except Exception as e:
+        raise ValueError(f"Home Assistant gaf een fout: {e}")
+    if not bestaat:
+        raise ValueError(f"{entiteit} bestaat nog niet. Herstart Home Assistant een keer.")
+    if nu != verwacht:
+        raise ValueError("Home Assistant heeft de wijziging niet overgenomen")
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "GBS"
 
@@ -354,6 +525,8 @@ class Handler(BaseHTTPRequestHandler):
                               body=open(os.path.join(HIER, "static", "index.html"), "rb").read())
         if p == "api/locaties":
             return self.stuur(200, overzicht())
+        if p == "api/sensoren":
+            return self.stuur(200, sensoren_overzicht())
         m = re.match(r"^foto/([a-z0-9_]+)\.jpg$", p)
         if m and os.path.exists(foto_pad(m.group(1))):
             return self.stuur(200, soort="image/jpeg", body=open(foto_pad(m.group(1)), "rb").read())
@@ -424,7 +597,38 @@ class Handler(BaseHTTPRequestHandler):
             return self.wijzig(foto)
         self.fout("Niet gevonden", 404)
 
+    def wijzig_sensor(self, i):
+        """Velden (elk optioneel): apparaat (+ entiteiten), locatie, toelichting."""
+        d = self.json_body()
+        waarschuwing = None
+        if i not in g.ALLE or not isinstance(d, dict):
+            return self.fout("Sensor niet gevonden", 404)
+        with SLOT:
+            try:
+                if "apparaat" in d:
+                    keuze = d.get("entiteiten") or {}
+                    if not isinstance(keuze, dict) or not isinstance(d["apparaat"], (str, type(None))):
+                        raise ValueError("Ongeldige koppeling")
+                    waarschuwing = koppel(i, d["apparaat"], keuze)
+                if "locatie" in d:
+                    if d["locatie"] not in lees_locaties():
+                        raise ValueError("Deze locatie bestaat niet (meer)")
+                    zet_helper(f"input_select.gbs_{i}_locatie", "input_select", "select_option",
+                               {"option": d["locatie"]}, d["locatie"])
+                if "toelichting" in d:
+                    tekst = re.sub(r"\s+", " ", str(d["toelichting"] or "")).strip()[:255]
+                    zet_helper(f"input_text.gbs_{i}_toelichting", "input_text", "set_value",
+                               {"value": tekst}, tekst)
+            except ValueError as e:
+                return self.fout(str(e))
+        data = sensoren_overzicht()
+        data["waarschuwing"] = waarschuwing
+        self.stuur(200, data)
+
     def do_PUT(self):
+        m = re.match(r"^api/sensoren/([a-z0-9]+)$", self.pad())
+        if m:
+            return self.wijzig_sensor(m.group(1))
         m = re.match(r"^api/locaties/([a-z0-9_]+)$", self.pad())
         if not m:
             return self.fout("Niet gevonden", 404)
@@ -465,7 +669,7 @@ def main():
     opstarten()
     if "--eenmalig" in sys.argv:
         return
-    log(f"Paneel 'GBS Locaties' luistert op poort {PORT}")
+    log(f"Paneel 'GBS Beheer' luistert op poort {PORT}")
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
 
 
