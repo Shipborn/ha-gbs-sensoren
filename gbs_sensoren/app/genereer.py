@@ -7,9 +7,15 @@ import json
 import re
 import unicodedata
 
-SONDES = ["t1", "t2", "t3", "t4"]          # SONOFF IP65 temperatuur met display (sonde)
-AIRGUARDS = ["a1", "a2", "a3", "a4", "a5"]  # SONOFF AirGuard TH Pressure
-ALLE = SONDES + AIRGUARDS
+# IFM via de IO-Link-master AL2384: vaste entiteiten, niet te koppelen in het paneel
+IFM_ENTITEITEN = {
+    "i1": {"temperature": "sensor.ifm_al2384temp1"},
+    "i2": {"temperature": "sensor.ifm_al2384temp2"},
+    "i3": {"temperature": "sensor.ifm_ldh_temperature", "humidity": "sensor.ifm_ldh_humidity"},
+}
+IFM = list(IFM_ENTITEITEN)
+AIRGUARDS = ["a1", "a2", "a3", "a4"]  # SONOFF AirGuard TH Pressure
+ALLE = IFM + AIRGUARDS
 
 NIET_GEPLAATST = "Niet geplaatst"
 STANDAARD_LOCATIES = [
@@ -38,18 +44,24 @@ def slug(naam):
 
 
 def soort(i):
-    return "Sonde (IP65, display)" if i in SONDES else "AirGuard TH Pressure"
+    if i in IFM:
+        return "IFM LDH (temperatuur + vocht)" if "humidity" in IFM_ENTITEITEN[i] else "IFM AL2384 temperatuur"
+    return "AirGuard TH Pressure"
 
 
 def metingen(i):
     """Metingen van een sensorplek, in de volgorde van de tegels."""
-    return ["temperature", "humidity", "pressure", "battery"] if i in AIRGUARDS else ["temperature", "battery"]
+    if i in IFM:
+        return list(IFM_ENTITEITEN[i])
+    return ["temperature", "humidity", "pressure", "battery"]
 
 
 def entiteit(koppeling, i, meting):
-    """Entity-id van een meting: gekoppeld, anders de standaardnaam.
+    """Entity-id van een meting: vast (IFM), gekoppeld, anders de standaardnaam.
 
     Is een apparaat gekoppeld maar mist het deze meting, dan None (geen tegel)."""
+    if i in IFM:
+        return IFM_ENTITEITEN[i].get(meting)
     if i in koppeling:
         return koppeling[i]["entiteiten"].get(meting)
     return f"sensor.gbs_{i}_{meting}"
@@ -71,9 +83,10 @@ def package(locaties, versies, koppeling):
 #  Niet hier wijzigen: de app schrijft dit bestand opnieuw.
 #  Locaties en sensoren beheer je in het paneel "GBS Beheer".
 #
-#  4x SONOFF IP65 Zigbee temperatuur met display (sonde)   -> T1..T4
-#  5x SONOFF AirGuard TH Pressure (temp / vocht / luchtdruk) -> A1..A5
-#  Niet gekoppeld in het paneel = sensor.gbs_<id>_{temperature,humidity,pressure,battery}
+#  IFM (vast): I1 = sensor.ifm_al2384temp1, I2 = sensor.ifm_al2384temp2,
+#              I3 = sensor.ifm_ldh_temperature + sensor.ifm_ldh_humidity
+#  4x SONOFF AirGuard TH Pressure (temp / vocht / luchtdruk) -> A1..A4
+#  AirGuard niet gekoppeld in het paneel = sensor.gbs_<id>_{temperature,humidity,pressure,battery}
 # =====================================================================
 
 lovelace:
@@ -93,7 +106,7 @@ input_select:
     for n, i in enumerate(ALLE):
         p.append(f"""  gbs_{i}_locatie:
     name: "GBS {i.upper()} – locatie"
-    icon: {"mdi:thermometer-probe" if i in SONDES else "mdi:home-thermometer"}
+    icon: {"mdi:thermometer-probe" if i in IFM else "mdi:home-thermometer"}
 """)
         if n == 0:
             p.append("    options: &locatie_opties\n")
@@ -230,11 +243,11 @@ views:
               {% set h = states(e['humidity']) if 'humidity' in e else none -%}
               {% set p = states(e['pressure']) if 'pressure' in e else none -%}
               {% set b = states(e['battery']) if 'battery' in e else none -%}
-              | {{ '🌡️' if id[0] == 't' else '🌬️' }} | **{{ id | upper }}** | {{ states('input_select.gbs_' ~ id ~ '_locatie') }} | {{ t ~ ' °C' if is_number(t) else '–' }} | {{ h ~ ' %' if is_number(h) else '–' }} | {{ p ~ ' hPa' if is_number(p) else '–' }} | {{ b ~ ' %' if is_number(b) else '–' }} |
+              | {{ '🌬️' if id[0] == 'a' else '🌡️' }} | **{{ id | upper }}** | {{ states('input_select.gbs_' ~ id ~ '_locatie') }} | {{ t ~ ' °C' if is_number(t) else '–' }} | {{ h ~ ' %' if is_number(h) else '–' }} | {{ p ~ ' hPa' if is_number(p) else '–' }} | {{ b ~ ' %' if is_number(b) else '–' }} |
               {% endfor %}
 """]
-    d.append("      - type: grid\n        column_span: 4\n        cards:\n          - type: heading\n            heading: Temperatuursondes (IP65)\n")
-    d += [_sensor_sectie(i, koppeling, locaties, versies) for i in SONDES]
+    d.append("      - type: grid\n        column_span: 4\n        cards:\n          - type: heading\n            heading: IFM\n")
+    d += [_sensor_sectie(i, koppeling, locaties, versies) for i in IFM]
     d.append("      - type: grid\n        column_span: 4\n        cards:\n          - type: heading\n            heading: AirGuard TH Pressure\n")
     d += [_sensor_sectie(i, koppeling, locaties, versies) for i in AIRGUARDS]
 
@@ -261,7 +274,7 @@ views:
             grid_options:
               columns: full
             content: |
-              **T1–T4** = IP65 sonde met display · **A1–A5** = AirGuard TH Pressure
+              **I1–I3** = IFM (I1, I2 = AL2384 temperatuur · I3 = LDH temperatuur + vocht) · **A1–A4** = AirGuard TH Pressure
 
               Nu geselecteerd: **{{{{ states('input_select.gbs_actieve_sensor') }}}}**
               → huidige locatie: **{{{{ states('input_select.gbs_' ~ (states('input_select.gbs_actieve_sensor') | lower) ~ '_locatie') }}}}**
@@ -337,6 +350,6 @@ views:
             heading: Laatste 24 uur
 """)
     d.append(grafiek("Temperatuur – alle sensoren (24 u)", ALLE, "temperature"))
-    d.append(grafiek("Luchtvochtigheid (24 u)", AIRGUARDS, "humidity"))
+    d.append(grafiek("Luchtvochtigheid (24 u)", ALLE, "humidity"))
     d.append(grafiek("Luchtdruk (24 u)", AIRGUARDS, "pressure"))
     return "".join(d)

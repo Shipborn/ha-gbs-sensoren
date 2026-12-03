@@ -10,12 +10,12 @@ from types import SimpleNamespace
 
 from jinja2.sandbox import ImmutableSandboxedEnvironment
 
-SLOTS = ["t1", "t2", "t3", "t4", "a1", "a2", "a3", "a4", "a5"]
+SLOTS = ["i1", "i2", "i3", "a1", "a2", "a3", "a4"]
 STATES = {}
 for _i in SLOTS:
     STATES[f"input_select.gbs_{_i}_locatie"] = {"state": "Niet geplaatst", "attributes": {}}
     STATES[f"input_text.gbs_{_i}_toelichting"] = {"state": "", "attributes": {}}
-STATES["input_select.gbs_t1_locatie"]["state"] = "Deur"
+STATES["input_select.gbs_i1_locatie"]["state"] = "Deur"
 STATES["input_select.gbs_a2_locatie"]["state"] = "Deur"
 LOG = []
 APPARATEN, VAN = {}, {}
@@ -37,6 +37,10 @@ apparaat("air1", "AirGuard <1> & \"x\"", "AirGuard", "Ruim",
          air1_device_temperature=("temperature", "40"), air1_temperature=("temperature", "21.3"),
          air1_humidity=("humidity", "55"), air1_luchtdruk=("atmospheric_pressure", "1013"), air1_battery=("battery", "80"))
 apparaat("telefoon", "Telefoon", "", "", telefoon_battery=("battery", "50"))
+# IFM: vaste entiteiten (sensor.ifm_al2384temp2 ontbreekt bewust)
+STATES["sensor.ifm_al2384temp1"] = {"state": "4.2", "attributes": {"device_class": "temperature", "unit_of_measurement": "°C"}}
+STATES["sensor.ifm_ldh_temperature"] = {"state": "18.9", "attributes": {"device_class": "temperature", "unit_of_measurement": "°C"}}
+STATES["sensor.ifm_ldh_humidity"] = {"state": "61", "attributes": {"device_class": "humidity", "unit_of_measurement": "%"}}
 STATES["sensor.zonder_apparaat"] = {"state": "9", "attributes": {"device_class": "temperature"}}
 STATES["sensor.zonder_klasse"] = {"state": "x", "attributes": {}}
 

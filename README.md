@@ -1,7 +1,7 @@
 # GBS Sensoren voor Home Assistant
 
 Home Assistant-app (add-on) die een dashboard met locatiekeuze op foto neerzet voor
-4 SONOFF IP65-temperatuursondes en 5 SONOFF AirGuard TH Pressure-sensoren. In het paneel
+3 IFM-sensoren (I1–I3) en 4 SONOFF AirGuard TH Pressure-sensoren (A1–A4). In het paneel
 **GBS Beheer** koppel je de sensoren, wijs je ze toe aan een locatie en beheer je de locaties en foto's.
 
 ## Installeren
@@ -14,7 +14,7 @@ Zie [gbs_sensoren/DOCS.md](gbs_sensoren/DOCS.md) voor de opties, het koppelen va
 
 ## Ontwikkelen
 
-- Locaties en koppelingen beheer je in HA zelf (paneel **GBS Beheer**). De sensorplekken (T1–T4, A1–A5) en de opbouw van
+- Locaties en koppelingen beheer je in HA zelf (paneel **GBS Beheer**). De sensorplekken (I1–I3 met hun vaste entiteiten, A1–A4) en de opbouw van
   het package en het dashboard staan in `gbs_sensoren/app/genereer.py`.
 - Lokaal testen: zie [CLAUDE.md](CLAUDE.md).
 - **Verhoog `version` in `gbs_sensoren/config.yaml`** bij elke wijziging, anders biedt HA geen update aan.

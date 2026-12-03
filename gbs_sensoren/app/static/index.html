@@ -102,7 +102,7 @@
   <button role="tab" data-tab="locaties">Locaties</button>
 </nav>
 <main id="tab-sensoren" hidden>
-  <p class="uitleg">Kies per sensor het Zigbee-apparaat en tik op de foto om de locatie te kiezen. Wijzigingen worden meteen opgeslagen. Ververs het dashboard <b>GBS Sensoren</b> als je een ander apparaat hebt gekoppeld.</p>
+  <p class="uitleg">Tik op de foto om de locatie te kiezen. Kies per AirGuard het Zigbee-apparaat; de IFM-sensoren zijn vast. Wijzigingen worden meteen opgeslagen. Ververs het dashboard <b>GBS Sensoren</b> als je een ander apparaat hebt gekoppeld.</p>
   <div id="sensorWaarschuwing" class="waarschuwing" hidden></div>
   <div id="sensoren"></div>
 </main>
@@ -306,8 +306,13 @@ function sensorKaart(s) {
   const naam = s.locatie || "Niet beschikbaar";
   const l = S.locaties.find(x => x.naam === s.locatie) || S.locaties[0];
   const a = S.apparaten.find(x => x.id === s.apparaat);
-  const status = a ? ["ok", "● gekoppeld"] : s.apparaat ? ["mis", "● apparaat niet gevonden"]
-    : Object.values(s.waarden).some(Boolean) ? ["ok", "● via standaardnaam"] : ["", "○ niet gekoppeld"];
+  const heeftWaarden = Object.values(s.waarden).some(Boolean);
+  const status = s.vast ? (heeftWaarden ? ["ok", "● IFM"] : ["mis", "● IFM-entiteit niet gevonden"])
+    : a ? ["ok", "● gekoppeld"] : s.apparaat ? ["mis", "● apparaat niet gevonden"]
+    : heeftWaarden ? ["ok", "● via standaardnaam"] : ["", "○ niet gekoppeld"];
+  const bron = s.vast
+    ? `<div class="veld">Entiteit${s.metingen.length > 1 ? "en" : ""}<span>${s.metingen.map(m => esc(s.entiteiten[m])).join("<br>")}</span></div>`
+    : `<label class="veld">Apparaat<select id="app-${s.id}" data-apparaat="${s.id}" ${S.ha && !S.fout_apparaten ? "" : "disabled"}>${apparaatKeuze(s)}</select></label>`;
   const waarden = s.metingen.map(m => {
     const w = s.waarden[m];
     const t = w && !["unavailable", "unknown"].includes(w.waarde) ? `${w.waarde} ${w.eenheid}` : "–";
@@ -328,7 +333,7 @@ function sensorKaart(s) {
       <div class="info">
         <div class="kop"><span class="code">${s.id.toUpperCase()}</span><span class="status ${status[0]}">${status[1]}</span></div>
         <div class="waarden">${waarden}</div>
-        <label class="veld">Apparaat<select id="app-${s.id}" data-apparaat="${s.id}" ${S.ha && !S.fout_apparaten ? "" : "disabled"}>${apparaatKeuze(s)}</select></label>
+        ${bron}
         ${details}
         <label class="veld">Toelichting<input type="text" id="toel-${s.id}" data-toelichting="${s.id}" maxlength="255" value="${esc(s.toelichting)}"
           placeholder="bijv. bovenste plank, links" autocomplete="off" ${S.ha ? "" : "disabled"}></label>
@@ -349,7 +354,7 @@ function toonSensoren(data) {
   w.hidden = !w.textContent;
   const groep = (titel, letter) => `<h2>${titel}</h2><div class="raster">${
     S.sensoren.filter(s => s.id[0] === letter).map(sensorKaart).join("")}</div>`;
-  $("#sensoren").innerHTML = groep("Temperatuursondes (IP65)", "t") + groep("AirGuard TH Pressure", "a");
+  $("#sensoren").innerHTML = groep("IFM", "i") + groep("AirGuard TH Pressure", "a");
   open.forEach(id => { const d = document.querySelector(`[data-details="${id}"]`); if (d) d.open = true; });
   if (concept) {
     const veld = document.getElementById(concept[0]);

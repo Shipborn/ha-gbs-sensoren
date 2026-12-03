@@ -88,7 +88,7 @@ def lees_koppeling():
         return {i: {"apparaat": k["apparaat"],
                     "entiteiten": {m: e for m, e in k["entiteiten"].items()
                                    if m in g.metingen(i) and ENTITEIT_RE.match(e)}}
-                for i, k in ruw.items() if i in g.ALLE}
+                for i, k in ruw.items() if i in g.ALLE and i not in g.IFM}
     except FileNotFoundError:
         return {}
     except Exception as e:
@@ -416,6 +416,7 @@ def sensoren_overzicht():
         sensoren.append({
             "id": i,
             "soort": g.soort(i),
+            "vast": i in g.IFM,
             "metingen": g.metingen(i),
             "apparaat": k["apparaat"] if k else None,
             "entiteiten": ents,
@@ -435,6 +436,8 @@ def sensoren_overzicht():
 
 def koppel(i, apparaat, keuze):
     """Koppel apparaat aan plek i (None = losmaken). keuze = {meting: entity_id} (optioneel)."""
+    if i in g.IFM:
+        raise ValueError("De IFM-sensoren hebben vaste entiteiten en worden niet gekoppeld")
     koppeling = lees_koppeling()
     if apparaat is None:
         koppeling.pop(i, None)

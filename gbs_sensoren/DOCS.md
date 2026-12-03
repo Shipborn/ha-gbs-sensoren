@@ -4,8 +4,12 @@ Deze app zet een kant-en-klaar dashboard **GBS Sensoren** in Home Assistant voor
 
 | Code | Apparaat | Meet |
 |---|---|---|
-| **T1–T4** | SONOFF IP65 Zigbee temperatuursensor met display (sonde) | temperatuur, batterij |
-| **A1–A5** | SONOFF AirGuard TH Pressure | temperatuur, luchtvochtigheid, luchtdruk, batterij |
+| **I1** | IFM AL2384, temperatuur 1 (`sensor.ifm_al2384temp1`) | temperatuur |
+| **I2** | IFM AL2384, temperatuur 2 (`sensor.ifm_al2384temp2`) | temperatuur |
+| **I3** | IFM LDH (`sensor.ifm_ldh_temperature`, `sensor.ifm_ldh_humidity`) | temperatuur, luchtvochtigheid |
+| **A1–A4** | SONOFF AirGuard TH Pressure | temperatuur, luchtvochtigheid, luchtdruk, batterij |
+
+De IFM-sensoren hebben vaste entiteiten: die hoef je niet te koppelen, alleen een locatie te geven.
 
 Daarnaast krijg je in de zijbalk het paneel **GBS Beheer**, waar je sensoren toewijst en locaties beheert.
 
@@ -28,12 +32,12 @@ geldig is.
 
 ## Sensoren toewijzen (GBS Beheer › Sensoren)
 
-Koppel de sensoren eerst aan Home Assistant via ZHA of Zigbee2MQTT. Daarna per plek (T1–T4, A1–A5):
+Koppel de sensoren eerst aan Home Assistant via ZHA of Zigbee2MQTT. Daarna per AirGuard (A1–A4):
 
 - **Apparaat:** kies het Zigbee-apparaat. Geschikte apparaten staan bovenaan. Een apparaat kan maar op één plek
   tegelijk; kies *Niet gekoppeld* om het los te maken.
 - **Entiteit kiezen** verschijnt alleen als een apparaat meer dan één sensor voor dezelfde meting heeft.
-- **Locatie:** tik op de foto en kies een andere locatie.
+- **Locatie** (ook voor I1–I3): tik op de foto en kies een andere locatie.
 - **Toelichting:** bijvoorbeeld "bovenste plank, links".
 
 Alles wordt meteen opgeslagen. Ververs het dashboard **GBS Sensoren** nadat je een ander apparaat hebt gekoppeld.
@@ -60,8 +64,8 @@ Na elke wijziging herlaadt HA de keuzelijsten zelf, een herstart is niet nodig. 
 
 ## Zonder koppeling in het paneel
 
-Een plek zonder gekoppeld apparaat gebruikt de standaardnamen `sensor.gbs_t1_temperature`, `sensor.gbs_t1_battery`,
-`sensor.gbs_a1_humidity`, `sensor.gbs_a1_pressure` enz. Heb je je apparaten al hernoemd naar `GBS T1` … `GBS A5`
+Een AirGuard zonder gekoppeld apparaat gebruikt de standaardnamen `sensor.gbs_a1_temperature`, `sensor.gbs_a1_battery`,
+`sensor.gbs_a1_humidity`, `sensor.gbs_a1_pressure` enz. Heb je je apparaten al hernoemd naar `GBS A1` … `GBS A4`
 en kloppen deze entity-id's, dan hoef je niets te koppelen. Hernoem je later een entiteit van een gekoppeld
 apparaat, koppel het apparaat dan opnieuw.
 
